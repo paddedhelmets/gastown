@@ -204,6 +204,20 @@ func (b *Beads) CreateOrReopenAgentBead(id, title string, fields *AgentFields) (
 		}
 	}
 
+	// CRITICAL: Verify the bead is actually open after reopen.
+	// bd reopen may succeed without actually changing status in some cases.
+	issue, verifyErr := b.Show(id)
+	if verifyErr != nil {
+		return nil, fmt.Errorf("reading reopened bead: %w", verifyErr)
+	}
+	if issue.Status != "open" {
+		// Explicitly set status to open if reopen didn't work
+		status := "open"
+		if statusErr := b.Update(id, UpdateOptions{Status: &status}); statusErr != nil {
+			return nil, fmt.Errorf("setting bead status to open: %w", statusErr)
+		}
+	}
+
 	// Update the bead with new fields
 	description := FormatAgentDescription(title, fields)
 	updateOpts := UpdateOptions{
