@@ -486,6 +486,20 @@ func attachPolecatWorkMolecule(targetAgent, hookWorkDir, townRoot string) error 
 		return nil
 	}
 
+	// Reopen the polecat bead if it's closed (polecats have a lifecycle: open → closed → reused)
+	// When a polecat completes work, its bead is closed (not deleted) to enable reuse.
+	// We need to reopen it before attaching molecules for the new work cycle.
+	issue, err := b.Show(agentBeadID)
+	if err == nil && issue.Status == "closed" {
+		// Reopen the polecat bead for this new work assignment
+		if _, reopenErr := b.Run("reopen", agentBeadID, "--reason=new work assignment"); reopenErr != nil {
+			// If reopen fails, check if it's because the bead is already open
+			if !strings.Contains(reopenErr.Error(), "already open") {
+				return fmt.Errorf("reopening polecat bead %s: %w", agentBeadID, reopenErr)
+			}
+		}
+	}
+
 	// Cook the mol-polecat-work formula to ensure the proto exists
 	// This is safe to run multiple times - cooking is idempotent
 	cookCmd := exec.Command("bd", "--no-daemon", "cook", "mol-polecat-work")
