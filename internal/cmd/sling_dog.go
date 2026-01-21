@@ -102,10 +102,8 @@ func DispatchToDog(dogName string, create bool) (*DogDispatchInfo, error) {
 		}
 	}
 
-	// Mark dog as working
-	if err := mgr.SetState(targetDog.Name, dog.StateWorking); err != nil {
-		return nil, fmt.Errorf("setting dog state: %w", err)
-	}
+	// NOTE: Dog state is set to "working" by caller AFTER successful hook.
+	// This prevents dogs from getting stuck in working state if hook fails.
 
 	// Build agent ID
 	agentID := fmt.Sprintf("deacon/dogs/%s", targetDog.Name)

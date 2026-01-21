@@ -10,6 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/dog"
 	"github.com/steveyegge/gastown/internal/events"
 	"github.com/steveyegge/gastown/internal/mail"
 	"github.com/steveyegge/gastown/internal/style"
@@ -495,10 +497,27 @@ func runSling(cmd *cobra.Command, args []string) error {
 	hookCmd.Dir = beads.ResolveHookDir(townRoot, beadID, hookWorkDir)
 	hookCmd.Stderr = os.Stderr
 	if err := hookCmd.Run(); err != nil {
+		// If hook fails, ensure dog is returned to idle state
+		// (for dog dispatch - check if targetAgent is a dog)
+		if strings.HasPrefix(targetAgent, "deacon/dogs/") {
+			dogName := strings.TrimPrefix(targetAgent, "deacon/dogs/")
+			if err := clearDogState(townRoot, dogName); err != nil {
+				fmt.Printf("%s Failed to clear dog state after hook failure: %v\n", style.Dim.Render("Warning:"), err)
+			}
+		}
 		return fmt.Errorf("hooking bead: %w", err)
 	}
 
 	fmt.Printf("%s Work attached to hook (status=hooked)\n", style.Bold.Render("✓"))
+
+	// Mark dog as working AFTER successful hook (prevents stuck dogs)
+	// Only for dog dispatch - polecats don't use this state management
+	if strings.HasPrefix(targetAgent, "deacon/dogs/") {
+		dogName := strings.TrimPrefix(targetAgent, "deacon/dogs/")
+		if err := setDogState(townRoot, dogName, dog.StateWorking); err != nil {
+			fmt.Printf("%s Failed to set dog state: %v\n", style.Dim.Render("Warning:"), err)
+		}
+	}
 
 	// Log sling event to activity feed
 	actor := detectActor()
@@ -567,4 +586,21 @@ func runSling(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+// setDogState sets a dog's state. Used by sling to mark dogs working after successful hook.
+func setDogState(townRoot, dogName string, state dog.State) error {
+	rigsConfigPath := filepath.Join(townRoot, "mayor", "rigs.json")
+	rigsConfig, err := config.LoadRigsConfig(rigsConfigPath)
+	if err != nil {
+		return fmt.Errorf("loading rigs config: %w", err)
+	}
+
+	mgr := dog.NewManager(townRoot, rigsConfig)
+	return mgr.SetState(dogName, state)
+}
+
+// clearDogState clears a dog's state back to idle. Used for rollback on hook failure.
+func clearDogState(townRoot, dogName string) error {
+	return setDogState(townRoot, dogName, dog.StateIdle)
 }
