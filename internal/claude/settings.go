@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/steveyegge/gastown/internal/workspace"
 )
 
 //go:embed config/*.json
@@ -78,6 +80,14 @@ func EnsureSettingsAt(workDir string, roleType RoleType, settingsDir, settingsFi
 		return fmt.Errorf("writing settings: %w", err)
 	}
 
+	// Create symlink to town-level commands for slash command discovery.
+	// This works around Claude Code not traversing .claude/ directories
+	// when looking for commands (github.com/anthropics/claude-code/issues/18940).
+	if err := ensureCommandSymlink(claudeDir); err != nil {
+		// Non-fatal: log warning but don't fail settings creation
+		fmt.Fprintf(os.Stderr, "Warning: could not create command symlink: %v\n", err)
+	}
+
 	return nil
 }
 
@@ -89,4 +99,38 @@ func EnsureSettingsForRole(workDir, role string) error {
 // EnsureSettingsForRoleAt is a convenience function that combines RoleTypeFor and EnsureSettingsAt.
 func EnsureSettingsForRoleAt(workDir, role, settingsDir, settingsFile string) error {
 	return EnsureSettingsAt(workDir, RoleTypeFor(role), settingsDir, settingsFile)
+}
+
+// ensureCommandSymlink creates a symlink from {claudeDir}/commands/ to the town root's
+// .claude/commands/ directory. This enables slash command discovery for agents,
+// as Claude Code does not traverse parent directories when looking for commands.
+func ensureCommandSymlink(claudeDir string) error {
+	commandsDir := filepath.Join(claudeDir, "commands")
+	// If already exists (could be a real directory or symlink), skip
+	if _, err := os.Lstat(commandsDir); err == nil {
+		return nil
+	}
+
+	// Find town root using workspace package
+	townRoot, err := workspace.Find(claudeDir)
+	if err != nil {
+		return fmt.Errorf("finding town root: %w", err)
+	}
+
+	townCommands := filepath.Join(townRoot, ".claude", "commands")
+	if _, err := os.Stat(townCommands); err != nil {
+		return fmt.Errorf("town commands not found at %s", townCommands)
+	}
+
+	// Create relative symlink from claudeDir/commands/ -> townRoot/.claude/commands/
+	relPath, err := filepath.Rel(claudeDir, townCommands)
+	if err != nil {
+		return fmt.Errorf("computing relative path: %w", err)
+	}
+
+	if err := os.Symlink(relPath, commandsDir); err != nil {
+		return fmt.Errorf("creating symlink: %w", err)
+	}
+
+	return nil
 }
