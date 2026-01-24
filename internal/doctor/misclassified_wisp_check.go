@@ -122,19 +122,19 @@ func (c *CheckMisclassifiedWisps) findMisclassifiedWisps(path string, rigName st
 		}
 
 		var issue struct {
-			ID     string   `json:"id"`
-			Title  string   `json:"title"`
-			Status string   `json:"status"`
-			Type   string   `json:"issue_type"`
-			Labels []string `json:"labels"`
-			Wisp   bool     `json:"wisp"`
+			ID        string   `json:"id"`
+			Title     string   `json:"title"`
+			Status    string   `json:"status"`
+			Type      string   `json:"issue_type"`
+			Labels    []string `json:"labels"`
+			Ephemeral bool     `json:"ephemeral,omitempty"`
 		}
 		if err := json.Unmarshal([]byte(line), &issue); err != nil {
 			continue
 		}
 
 		// Skip issues already marked as wisps
-		if issue.Wisp {
+		if issue.Ephemeral {
 			continue
 		}
 

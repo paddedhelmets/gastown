@@ -112,7 +112,7 @@ func (c *WispGCCheck) countAbandonedWisps(rigPath string) int {
 		var issue struct {
 			ID        string    `json:"id"`
 			Status    string    `json:"status"`
-			Wisp      bool      `json:"wisp"`
+			Ephemeral bool      `json:"ephemeral,omitempty"`
 			UpdatedAt time.Time `json:"updated_at"`
 		}
 		if err := json.Unmarshal([]byte(line), &issue); err != nil {
@@ -120,7 +120,7 @@ func (c *WispGCCheck) countAbandonedWisps(rigPath string) int {
 		}
 
 		// Count wisps that are not closed and older than threshold
-		if issue.Wisp && issue.Status != "closed" && !issue.UpdatedAt.IsZero() && issue.UpdatedAt.Before(cutoff) {
+		if issue.Ephemeral && issue.Status != "closed" && !issue.UpdatedAt.IsZero() && issue.UpdatedAt.Before(cutoff) {
 			count++
 		}
 	}

@@ -376,14 +376,14 @@ func getWispIDs(beadsPath string) map[string]bool {
 		}
 
 		var issue struct {
-			ID   string `json:"id"`
-			Wisp bool   `json:"wisp"`
+			ID        string `json:"id"`
+			Ephemeral bool   `json:"ephemeral,omitempty"`
 		}
 		if err := json.Unmarshal([]byte(line), &issue); err != nil {
 			continue
 		}
 
-		if issue.Wisp {
+		if issue.Ephemeral {
 			wispIDs[issue.ID] = true
 		}
 	}
